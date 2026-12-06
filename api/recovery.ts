@@ -1,16 +1,16 @@
 import { ThinkingLevel, Type, type Schema } from '@google/genai';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { SERVER_CONFIG } from '../src/config/constants.ts';
-import { COUNTRY_RESOURCES, getReportingInfo } from '../src/lib/countryResources.ts';
-import { ValidationError } from '../src/lib/errors.ts';
-import { sanitizeUserText } from '../src/lib/privacy.ts';
-import { aiRecoveryRawSchema, recoveryRequestSchema } from '../src/lib/schemas.ts';
+import { SERVER_CONFIG } from '../src/config/constants.js';
+import { COUNTRY_RESOURCES, getReportingInfo } from '../src/lib/countryResources.js';
+import { ValidationError } from '../src/lib/errors.js';
+import { sanitizeUserText } from '../src/lib/privacy.js';
+import { aiRecoveryRawSchema, recoveryRequestSchema } from '../src/lib/schemas.js';
 import type {
   CountryCode,
   RecoveryActionStep,
   RecoveryIncidentType,
   RecoveryPlanResponse,
-} from '../src/types/index.ts';
+} from '../src/types/index.js';
 import {
   createGeminiClient,
   extractJsonString,
@@ -18,14 +18,14 @@ import {
   languageName,
   requireApiKey,
   withTimeout,
-} from './_lib/gemini.ts';
+} from './_lib/gemini.js';
 import {
   applySecurityHeaders,
   assertHttpMethod,
   assertRateLimit,
   logApiEvent,
   sendErrorResponse,
-} from './_lib/server.ts';
+} from './_lib/server.js';
 
 const RECOVERY_SCHEMA: Schema = {
   type: Type.OBJECT,

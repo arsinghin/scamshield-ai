@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
-import { SERVER_CONFIG } from '../../src/config/constants.ts';
-import { ConfigurationError } from '../../src/lib/errors.ts';
+import { SERVER_CONFIG } from '../../src/config/constants.js';
+import { ConfigurationError } from '../../src/lib/errors.js';
 
 export const GEMINI_MODEL = SERVER_CONFIG.GEMINI_MODEL;
 

@@ -1,11 +1,11 @@
-import { LIMITS, SCORE_THRESHOLDS } from '../config/constants.ts';
+import { LIMITS, SCORE_THRESHOLDS } from '../config/constants.js';
 import type {
   EmailHeaderSummary,
   HeuristicFinding,
   HeuristicReport,
   ScanInputType,
   ScamType,
-} from '../types/index.ts';
+} from '../types/index.js';
 
 interface BrandEntry {
   name: string;

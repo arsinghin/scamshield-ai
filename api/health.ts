@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getApiKey } from './_lib/gemini.ts';
-import { applySecurityHeaders, assertHttpMethod, sendErrorResponse } from './_lib/server.ts';
+import { getApiKey } from './_lib/gemini.js';
+import { applySecurityHeaders, assertHttpMethod, sendErrorResponse } from './_lib/server.js';
 
 /** Health-check endpoint allowing deployment verification and footer status display. */
 export default function handler(req: VercelRequest, res: VercelResponse): void {

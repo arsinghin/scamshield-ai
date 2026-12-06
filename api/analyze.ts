@@ -1,13 +1,13 @@
 import { ThinkingLevel, Type, type Schema } from '@google/genai';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { LIMITS, SERVER_CONFIG } from '../src/config/constants.ts';
-import { getReportingInfo } from '../src/lib/countryResources.ts';
-import { ValidationError } from '../src/lib/errors.ts';
-import { runHeuristics } from '../src/lib/heuristics.ts';
-import { sanitizeUserText } from '../src/lib/privacy.ts';
-import { aiRawAnalysisSchema, scanRequestSchema } from '../src/lib/schemas.ts';
-import { buildHeuristicsFallbackResult, mergeHybridAnalysis } from '../src/lib/scoring.ts';
-import type { AiRawAnalysis, GroundingSource, ScanInputType } from '../src/types/index.ts';
+import { LIMITS, SERVER_CONFIG } from '../src/config/constants.js';
+import { getReportingInfo } from '../src/lib/countryResources.js';
+import { ValidationError } from '../src/lib/errors.js';
+import { runHeuristics } from '../src/lib/heuristics.js';
+import { sanitizeUserText } from '../src/lib/privacy.js';
+import { aiRawAnalysisSchema, scanRequestSchema } from '../src/lib/schemas.js';
+import { buildHeuristicsFallbackResult, mergeHybridAnalysis } from '../src/lib/scoring.js';
+import type { AiRawAnalysis, GroundingSource, ScanInputType } from '../src/types/index.js';
 import {
   createGeminiClient,
   extractJsonString,
@@ -15,14 +15,14 @@ import {
   languageName,
   requireApiKey,
   withTimeout,
-} from './_lib/gemini.ts';
+} from './_lib/gemini.js';
 import {
   applySecurityHeaders,
   assertHttpMethod,
   assertRateLimit,
   logApiEvent,
   sendErrorResponse,
-} from './_lib/server.ts';
+} from './_lib/server.js';
 
 const ANALYSIS_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,

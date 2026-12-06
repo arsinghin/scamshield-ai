@@ -31,7 +31,7 @@ import type {
   scamTypeSchema,
   severitySchema,
   verdictSchema,
-} from '../lib/schemas.ts';
+} from '../lib/schemas.js';
 
 /** Domain types inferred directly from shared Zod schemas to guarantee single source of truth. */
 export type ScanInputType = z.infer<typeof scanInputTypeSchema>;

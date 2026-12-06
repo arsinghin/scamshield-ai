@@ -1,9 +1,9 @@
 import { ThinkingLevel, Type, type Schema } from '@google/genai';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { SERVER_CONFIG } from '../src/config/constants.ts';
-import { AppError, ValidationError } from '../src/lib/errors.ts';
-import { aiQuizRawSchema, quizRequestSchema } from '../src/lib/schemas.ts';
-import type { QuizChannel, QuizQuestion } from '../src/types/index.ts';
+import { SERVER_CONFIG } from '../src/config/constants.js';
+import { AppError, ValidationError } from '../src/lib/errors.js';
+import { aiQuizRawSchema, quizRequestSchema } from '../src/lib/schemas.js';
+import type { QuizChannel, QuizQuestion } from '../src/types/index.js';
 import {
   createGeminiClient,
   extractJsonString,
@@ -11,14 +11,14 @@ import {
   languageName,
   requireApiKey,
   withTimeout,
-} from './_lib/gemini.ts';
+} from './_lib/gemini.js';
 import {
   applySecurityHeaders,
   assertHttpMethod,
   assertRateLimit,
   logApiEvent,
   sendErrorResponse,
-} from './_lib/server.ts';
+} from './_lib/server.js';
 
 const CHANNELS: readonly QuizChannel[] = [
   'SMS',

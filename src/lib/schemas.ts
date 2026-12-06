@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LIMITS } from '../config/constants.ts';
+import { LIMITS } from '../config/constants.js';
 
 /**
  * Shared runtime validation schemas used by both the browser client and

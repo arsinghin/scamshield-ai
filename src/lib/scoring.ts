@@ -1,4 +1,4 @@
-import { HYBRID_WEIGHTS, LIMITS, SCORE_THRESHOLDS } from '../config/constants.ts';
+import { HYBRID_WEIGHTS, LIMITS, SCORE_THRESHOLDS } from '../config/constants.js';
 import type {
   AiRawAnalysis,
   CountryCode,
@@ -9,8 +9,8 @@ import type {
   ScanAnalysisResult,
   ScanInputType,
   Verdict,
-} from '../types/index.ts';
-import { getReportingInfo } from './countryResources.ts';
+} from '../types/index.js';
+import { getReportingInfo } from './countryResources.js';
 
 /** Maps a numeric 0–100 risk score onto the four canonical verdict buckets. */
 export function scoreToVerdict(score: number): Verdict {

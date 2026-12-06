@@ -1,4 +1,4 @@
-import type { CountryCode, ReportingInfo } from '../types/index.ts';
+import type { CountryCode, ReportingInfo } from '../types/index.js';
 
 /** Country-specific emergency cybercrime helplines and official reporting portals. */
 export interface CountryResourceBundle extends ReportingInfo {

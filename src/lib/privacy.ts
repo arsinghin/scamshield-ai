@@ -1,4 +1,4 @@
-import type { RedactionItem, RedactionResult } from '../types/index.ts';
+import type { RedactionItem, RedactionResult } from '../types/index.js';
 
 function incrementCount(
   counts: Map<RedactionItem['type'], number>,

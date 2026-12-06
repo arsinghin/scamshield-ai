@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { SERVER_CONFIG } from '../../src/config/constants.ts';
-import { AppError, RateLimitError, toSafeApiError } from '../../src/lib/errors.ts';
+import { SERVER_CONFIG } from '../../src/config/constants.js';
+import { AppError, RateLimitError, toSafeApiError } from '../../src/lib/errors.js';
 
 const ipHits = new Map<string, number[]>();
 
