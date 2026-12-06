@@ -1,0 +1,8 @@
+{
+  "name": "ScamShield AI",
+  "description": "Detect, explain, and prevent digital scams across messages, URLs, screenshots, and email headers with hybrid heuristics and Gemini AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
