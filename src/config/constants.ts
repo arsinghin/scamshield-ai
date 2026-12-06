@@ -2,7 +2,7 @@
  * Central application constants to avoid magic numbers across client and serverless modules.
  */
 
-export const GITHUB_REPO_URL = 'https://github.com/YOUR_GITHUB_REPO_URL';
+export const GITHUB_REPO_URL = 'https://github.com/arsinghin/scamshield-ai';
 export const GITHUB_ISSUES_URL = `${GITHUB_REPO_URL}/issues`;
 export const GITHUB_LICENSE_URL = `${GITHUB_REPO_URL}/blob/main/LICENSE`;
 

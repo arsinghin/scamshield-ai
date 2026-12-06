@@ -2,13 +2,12 @@
 
 **Detect, explain, and act on digital scams in seconds — combining deterministic local security rules with structured server-side Gemini analysis.**
 
-[![CI](https://github.com/YOUR_GITHUB_REPO_URL/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_GITHUB_REPO_URL/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/YOUR_GITHUB_REPO_URL/actions/workflows/codeql.yml/badge.svg)](https://github.com/YOUR_GITHUB_REPO_URL/actions/workflows/codeql.yml)
+[![CI](https://github.com/arsinghin/scamshield-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/arsinghin/scamshield-ai/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/arsinghin/scamshield-ai/actions/workflows/codeql.yml/badge.svg)](https://github.com/arsinghin/scamshield-ai/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1e3a5f.svg)](./LICENSE)
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYOUR_GITHUB_REPO_URL&env=GEMINI_API_KEY)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Farsinghin%2Fscamshield-ai&env=GEMINI_API_KEY)
 
-<!-- Replace with a real screenshot or animated demo GIF of the Scanner and Evidence Highlighter -->
-> *Screenshot / demo GIF placeholder: add `docs/assets/demo.gif` showing a one-click sample scan, animated 0–100 risk meter, and interactive Evidence Highlighter.*
+![ScamShield AI interactive walkthrough showing the 4-mode Scanner, 0–100 Risk Gauge, Evidence Highlighter, and Dark Mode Emergency Recovery Wizard](./docs/assets/demo.gif)
 
 ## Table of Contents
 
@@ -76,7 +75,7 @@ For full module boundaries and data-flow decisions, read [docs/ARCHITECTURE.md](
 ### Local Setup
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_REPO_URL.git
+git clone https://github.com/arsinghin/scamshield-ai.git
 cd scamshield-ai
 npm install
 cp .env.example .env.local
@@ -177,4 +176,4 @@ Released under the [MIT License](./LICENSE).
 
 ---
 
-Created by AR Singh.
+Created by [AR Singh](https://github.com/arsinghin/).

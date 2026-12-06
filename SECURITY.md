@@ -12,7 +12,7 @@ Security fixes are applied to the latest release on the `main` branch.
 
 Please **do not** open a public GitHub issue for suspected security vulnerabilities.
 
-Instead, report vulnerabilities privately using **GitHub Security Advisories** (**Security → Advisories → Report a vulnerability**) on this repository. Include:
+Instead, report vulnerabilities privately using [GitHub Security Advisories](https://github.com/arsinghin/scamshield-ai/security/advisories/new) on this repository. Include:
 
 - Affected endpoint, component, or file path
 - Minimal steps to reproduce or proof of concept

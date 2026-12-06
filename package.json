@@ -13,16 +13,19 @@
     "typescript",
     "vercel"
   ],
-  "homepage": "https://github.com/YOUR_GITHUB_REPO_URL#readme",
+  "homepage": "https://github.com/arsinghin/scamshield-ai#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/YOUR_GITHUB_REPO_URL.git"
+    "url": "git+https://github.com/arsinghin/scamshield-ai.git"
   },
   "bugs": {
-    "url": "https://github.com/YOUR_GITHUB_REPO_URL/issues"
+    "url": "https://github.com/arsinghin/scamshield-ai/issues"
   },
   "license": "MIT",
-  "author": "AR Singh",
+  "author": {
+    "name": "AR Singh",
+    "url": "https://github.com/arsinghin/"
+  },
   "type": "module",
   "engines": {
     "node": ">=20"
