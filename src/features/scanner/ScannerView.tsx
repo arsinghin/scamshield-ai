@@ -14,6 +14,8 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -27,11 +29,13 @@ import { LOADING_STAGE_INTERVAL_MS } from '@/config/constants.ts';
 import { SAMPLE_PHISHING_EMAIL, SAMPLE_SCAMS, type SampleScam } from '@/config/content.ts';
 import { useAppContext } from '@/hooks/useAppContext.tsx';
 import { ApiRequestError } from '@/lib/errors.ts';
-import { compressScreenshot, type CompressedImage } from '@/lib/imageResize.ts';
+import type { CompressedImage } from '@/lib/imageResize.ts';
 import { redactSensitiveData } from '@/lib/privacy.ts';
-import { analyzeContent } from '@/services/api.ts';
 import type { ScanInputType } from '@/types/index.ts';
-import { ScanResultView } from './ScanResultView.tsx';
+
+const ScanResultView = lazy(() =>
+  import('./ScanResultView.tsx').then((m) => ({ default: m.ScanResultView }))
+);
 
 const TAB_ORDER: readonly ScanInputType[] = ['text', 'url', 'screenshot', 'email'];
 
@@ -110,6 +114,7 @@ export default function ScannerView() {
           : rawText.trim();
 
       try {
+        const { analyzeContent } = await import('@/services/api.ts');
         const result = await analyzeContent({
           inputType: targetType,
           content: textToSend,
@@ -174,6 +179,7 @@ export default function ScannerView() {
     if (!file) return;
     setErrorState(null);
     try {
+      const { compressScreenshot } = await import('@/lib/imageResize.ts');
       const compressed = await compressScreenshot(file);
       setScreenshot(compressed);
     } catch (err) {
@@ -653,7 +659,19 @@ export default function ScannerView() {
 
       {/* Verdict View */}
       {activeResult && !isLoading && (
-        <ScanResultView result={activeResult} originalInput={activeOriginalInput} />
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              aria-live="polite"
+              className="notebook-paper rounded-xl p-6 text-center text-sm text-[var(--ink-muted)]"
+            >
+              Preparing verdict report…
+            </div>
+          }
+        >
+          <ScanResultView result={activeResult} originalInput={activeOriginalInput} />
+        </Suspense>
       )}
     </div>
   );

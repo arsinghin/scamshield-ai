@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
+import { MotionConfig } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { EvidenceHighlighter } from '@/components/EvidenceHighlighter.tsx';
 import { RiskGauge } from '@/components/RiskGauge.tsx';
@@ -196,7 +197,8 @@ export function ScanResultView({ result, originalInput }: ScanResultViewProps) {
   }
 
   return (
-    <div className="space-y-6 print-container">
+    <MotionConfig reducedMotion="user">
+      <div className="space-y-6 print-container">
       <div className="sr-only" role="status" aria-live="polite">
         Examination complete. Verdict: {result.verdict}. Risk score {result.riskScore} out of 100.{' '}
         {result.headline}
@@ -615,5 +617,6 @@ export function ScanResultView({ result, originalInput }: ScanResultViewProps) {
         </section>
       </div>
     </div>
+    </MotionConfig>
   );
 }

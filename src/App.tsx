@@ -1,11 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { MotionConfig } from 'motion/react';
 import { AppFooter } from '@/components/AppFooter.tsx';
 import { AppHeader } from '@/components/AppHeader.tsx';
 import { ErrorBoundary } from '@/components/ErrorBoundary.tsx';
+import ScannerView from '@/features/scanner/ScannerView.tsx';
 import { AppProvider, useAppContext } from '@/hooks/useAppContext.tsx';
-
-const ScannerView = lazy(() => import('@/features/scanner/ScannerView.tsx'));
 const RecoveryWizardView = lazy(() =>
   import('@/features/recovery/RecoveryWizardView.tsx').then((m) => ({
     default: m.RecoveryWizardView,
@@ -72,15 +70,13 @@ function AppShell() {
   );
 }
 
-/** Root ScamShield AI application wrapped in reduced-motion support, error boundary, and shared context. */
+/** Root ScamShield AI application wrapped in error boundary and shared context. */
 export default function App() {
   return (
-    <MotionConfig reducedMotion="user">
-      <ErrorBoundary>
-        <AppProvider>
-          <AppShell />
-        </AppProvider>
-      </ErrorBoundary>
-    </MotionConfig>
+    <ErrorBoundary>
+      <AppProvider>
+        <AppShell />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }

@@ -10,7 +10,6 @@ import {
 } from 'react';
 import { LIMITS, STORAGE_KEYS, UNDO_TIMEOUT_MS } from '@/config/constants.ts';
 import { TRANSLATIONS, type UiStrings } from '@/config/content.ts';
-import { checkBackendHealth } from '@/services/api.ts';
 import type {
   AppRoute,
   CountryCode,
@@ -105,18 +104,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    checkBackendHealth()
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
+
+    fetch('/api/health', { method: 'GET', signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data: unknown = await res.json().catch(() => null);
+        if (
+          typeof data === 'object' &&
+          data !== null &&
+          'ok' in data &&
+          'configured' in data &&
+          typeof (data as { ok: unknown }).ok === 'boolean' &&
+          typeof (data as { configured: unknown }).configured === 'boolean'
+        ) {
+          return data as { ok: boolean; configured: boolean };
+        }
+        return null;
+      })
       .then((res) => {
         if (!mounted) return;
-        if (res.ok && res.configured) setHealthStatus('connected');
-        else if (res.ok) setHealthStatus('unconfigured');
+        if (res?.ok && res.configured) setHealthStatus('connected');
+        else if (res?.ok) setHealthStatus('unconfigured');
         else setHealthStatus('offline');
       })
       .catch(() => {
         if (mounted) setHealthStatus('offline');
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
       });
+
     return () => {
       mounted = false;
+      controller.abort();
+      window.clearTimeout(timer);
     };
   }, []);
 
