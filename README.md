@@ -69,8 +69,8 @@ For full module boundaries and data-flow decisions, read [docs/ARCHITECTURE.md](
 
 ### Prerequisites
 
-- Node.js `20.x` (see `.nvmrc`)
-- A Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey)
+- Node.js `22.x` (see `.nvmrc`)
+- A Gemini API key from the [Gemini API Developer Portal](https://ai.google.dev/gemini-api/docs/api-key)
 
 ### Local Setup
 

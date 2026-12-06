@@ -20,16 +20,9 @@ export function requireApiKey(): string {
   return key;
 }
 
-/** Instantiates the server-side GoogleGenAI client with required telemetry headers. */
+/** Instantiates the server-side GoogleGenAI client. */
 export function createGeminiClient(apiKey: string): GoogleGenAI {
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  return new GoogleGenAI({ apiKey });
 }
 
 /** Races an asynchronous operation against a strict timeout so Vercel functions never hang. */
