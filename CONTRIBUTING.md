@@ -5,7 +5,7 @@ Thank you for helping improve ScamShield AI. Please review our [Code of Conduct]
 ## Development Workflow
 
 1. Fork the repository and create a branch from `main`.
-2. Ensure you are running Node.js `20.x` (`nvm use` reads `.nvmrc`).
+2. Ensure you are running Node.js `22.x` (`nvm use` reads `.nvmrc`).
 3. Install dependencies and copy `.env.example` to `.env.local` with your own `GEMINI_API_KEY`.
 4. Run checks locally before pushing:
 

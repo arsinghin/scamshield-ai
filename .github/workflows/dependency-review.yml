@@ -7,15 +7,33 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   dependency-review:
     name: Review dependency security & licenses
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Run Dependency Review Action
-        uses: actions/dependency-review-action@v4
+        if: ${{ !github.event.repository.private }}
+        uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
+
+      - name: Set up Node.js 22 (private repository fallback)
+        if: ${{ github.event.repository.private }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Audit dependencies (private repository fallback)
+        if: ${{ github.event.repository.private }}
+        run: |
+          npm ci
+          npm audit --omit=dev --audit-level=high
