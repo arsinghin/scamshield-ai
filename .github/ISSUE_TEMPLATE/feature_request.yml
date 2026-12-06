@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a new scam heuristic, country helpline, language, or UX improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or user need
+      description: What digital-scam scenario or user pain point would this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you envision the feature working.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Privacy & accessibility considerations
+      options:
+        - label: Works without storing user submissions on a server
+        - label: Can be implemented to meet WCAG 2.2 AA standards

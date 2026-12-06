@@ -1,79 +1,106 @@
+import type { z } from 'zod';
+import { ApiRequestError } from '@/lib/errors.ts';
+import {
+  apiErrorPayloadSchema,
+  healthResponseSchema,
+  quizQuestionSchema,
+  recoveryPlanResponseSchema,
+  scanAnalysisResultSchema,
+} from '@/lib/schemas.ts';
 import type {
+  HealthResponse,
   QuizQuestion,
   QuizRequestPayload,
   RecoveryPlanResponse,
   RecoveryRequestPayload,
   ScanAnalysisResult,
   ScanRequestPayload,
-} from '../../shared/types.ts';
+} from '@/types/index.ts';
 
-export class ApiError extends Error {
-  status: number;
-  code?: string;
-
-  constructor(message: string, status: number, code?: string) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.code = code;
-  }
-}
-
-export interface HealthResponse {
-  ok: boolean;
-  configured: boolean;
-  timestamp: string;
-}
-
-async function parseJsonResponse<T>(res: Response): Promise<T> {
+async function fetchAndValidate<T>(
+  input: string,
+  init: RequestInit,
+  schema: z.ZodType<T>
+): Promise<T> {
+  const res = await fetch(input, init);
   const contentType = res.headers.get('content-type') ?? '';
+
   if (!contentType.includes('application/json')) {
-    throw new ApiError(
-      res.ok ? 'Unexpected response format from server.' : `Server error (${res.status}).`,
+    throw new ApiRequestError(
+      'INVALID_CONTENT_TYPE',
+      res.ok ? 'Unexpected non-JSON response from server.' : `Server error (${res.status}).`,
       res.status
     );
   }
-  const data = (await res.json()) as Record<string, unknown>;
+
+  const raw: unknown = await res.json();
+
   if (!res.ok) {
-    throw new ApiError(
-      typeof data.error === 'string' ? data.error : `Request failed (${res.status})`,
-      res.status,
-      typeof data.code === 'string' ? data.code : undefined
+    const parsedErr = apiErrorPayloadSchema.safeParse(raw);
+    if (parsedErr.success) {
+      throw new ApiRequestError(
+        parsedErr.data.error.code,
+        parsedErr.data.error.message,
+        res.status
+      );
+    }
+    throw new ApiRequestError('REQUEST_FAILED', `Request failed (${res.status}).`, res.status);
+  }
+
+  const parsedData = schema.safeParse(raw);
+  if (!parsedData.success) {
+    throw new ApiRequestError(
+      'RESPONSE_SCHEMA_ERROR',
+      'Server returned data that did not match the expected format.',
+      502
     );
   }
-  return data as unknown as T;
+
+  return parsedData.data;
 }
 
-export async function checkBackendHealth(): Promise<HealthResponse> {
-  const res = await fetch('/api/health', { method: 'GET' });
-  return parseJsonResponse<HealthResponse>(res);
+/** Verifies backend reachability and whether GEMINI_API_KEY is configured server-side. */
+export function checkBackendHealth(): Promise<HealthResponse> {
+  return fetchAndValidate('/api/health', { method: 'GET' }, healthResponseSchema);
 }
 
-export async function analyzeContent(payload: ScanRequestPayload): Promise<ScanAnalysisResult> {
-  const res = await fetch('/api/analyze', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return parseJsonResponse<ScanAnalysisResult>(res);
+/** Sends a sanitized message, URL, email, or resized screenshot to `/api/analyze`. */
+export function analyzeContent(payload: ScanRequestPayload): Promise<ScanAnalysisResult> {
+  return fetchAndValidate(
+    '/api/analyze',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    scanAnalysisResultSchema
+  );
 }
 
-export async function generateRecoveryPlan(
+/** Requests a country-specific, time-prioritized recovery plan from `/api/recovery`. */
+export function generateRecoveryPlan(
   payload: RecoveryRequestPayload
 ): Promise<RecoveryPlanResponse> {
-  const res = await fetch('/api/recovery', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return parseJsonResponse<RecoveryPlanResponse>(res);
+  return fetchAndValidate(
+    '/api/recovery',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    recoveryPlanResponseSchema
+  );
 }
 
-export async function fetchQuizQuestion(payload: QuizRequestPayload): Promise<QuizQuestion> {
-  const res = await fetch('/api/quiz', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return parseJsonResponse<QuizQuestion>(res);
+/** Requests a dynamically generated Scam IQ challenge from `/api/quiz`. */
+export function fetchQuizQuestion(payload: QuizRequestPayload): Promise<QuizQuestion> {
+  return fetchAndValidate(
+    '/api/quiz',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    quizQuestionSchema
+  );
 }

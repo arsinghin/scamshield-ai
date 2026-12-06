@@ -1,34 +1,31 @@
 import { ThinkingLevel, Type, type Schema } from '@google/genai';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { COUNTRY_RESOURCES, getReportingInfo } from '../shared/countryResources.ts';
+import { SERVER_CONFIG } from '../src/config/constants.ts';
+import { COUNTRY_RESOURCES, getReportingInfo } from '../src/lib/countryResources.ts';
+import { ValidationError } from '../src/lib/errors.ts';
+import { sanitizeUserText } from '../src/lib/privacy.ts';
+import { aiRecoveryRawSchema, recoveryRequestSchema } from '../src/lib/schemas.ts';
 import type {
   CountryCode,
-  LanguageCode,
   RecoveryActionStep,
   RecoveryIncidentType,
   RecoveryPlanResponse,
-} from '../shared/types.ts';
+} from '../src/types/index.ts';
 import {
-  applySecurityHeaders,
-  checkRateLimit,
   createGeminiClient,
   extractJsonString,
   GEMINI_MODEL,
-  getApiKey,
   languageName,
+  requireApiKey,
   withTimeout,
 } from './_lib/gemini.ts';
-
-const VALID_INCIDENTS = new Set<RecoveryIncidentType>([
-  'clicked_link',
-  'entered_password',
-  'shared_otp',
-  'sent_money',
-  'installed_app',
-  'shared_documents',
-]);
-const VALID_COUNTRIES = new Set<CountryCode>(['IN', 'US', 'UK', 'GLOBAL']);
-const VALID_LANGUAGES = new Set<LanguageCode>(['en', 'hi', 'te']);
+import {
+  applySecurityHeaders,
+  assertHttpMethod,
+  assertRateLimit,
+  logApiEvent,
+  sendErrorResponse,
+} from './_lib/server.ts';
 
 const RECOVERY_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -50,52 +47,49 @@ const RECOVERY_SCHEMA: Schema = {
         required: ['id', 'priority', 'title', 'detail', 'timeframeLabel'],
       },
     },
-    evidenceChecklist: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-    },
+    evidenceChecklist: { type: Type.ARRAY, items: { type: Type.STRING } },
   },
   required: ['urgencyLevel', 'headline', 'reassurance', 'steps', 'evidenceChecklist'],
 };
 
-function buildDeterministicRecoveryFallback(
+function buildDeterministicFallback(
   incidents: RecoveryIncidentType[],
   country: CountryCode,
   warningBanner?: string
 ): RecoveryPlanResponse {
   const bundle = COUNTRY_RESOURCES[country] ?? COUNTRY_RESOURCES.IN;
-  const reportingInfo = getReportingInfo(country);
   const steps: RecoveryActionStep[] = [];
-
   const isCritical =
     incidents.includes('sent_money') ||
     incidents.includes('shared_otp') ||
     incidents.includes('installed_app');
 
   if (incidents.includes('sent_money') || incidents.includes('shared_otp')) {
-    steps.push({
-      id: 'rec-bank-freeze',
-      priority: 'immediate',
-      title: 'Freeze bank cards, UPI, and net banking immediately',
-      detail: bundle.bankActionTip,
-      timeframeLabel: 'Right now (0–5 min)',
-    });
-    steps.push({
-      id: 'rec-helpline',
-      priority: 'immediate',
-      title: `Call ${bundle.primaryHotline} (${bundle.hotlineLabel})`,
-      detail: bundle.instructions,
-      timeframeLabel: 'Right now (0–15 min)',
-    });
+    steps.push(
+      {
+        id: 'rec-bank-freeze',
+        priority: 'immediate',
+        title: 'Freeze bank cards, UPI, and net banking immediately',
+        detail: bundle.bankActionTip,
+        timeframeLabel: 'Right now (0–5 min)',
+      },
+      {
+        id: 'rec-helpline',
+        priority: 'immediate',
+        title: `Call ${bundle.primaryHotline} (${bundle.hotlineLabel})`,
+        detail: bundle.instructions,
+        timeframeLabel: 'Right now (0–15 min)',
+      }
+    );
   }
 
   if (incidents.includes('installed_app')) {
     steps.push({
       id: 'rec-airplane',
       priority: 'immediate',
-      title: 'Turn on Airplane Mode & uninstall the unknown app',
+      title: 'Enable Airplane Mode and uninstall the unknown app',
       detail:
-        'Disconnect Wi-Fi and mobile data immediately so attackers cannot control your screen or read incoming OTP SMS messages. Uninstall the suspicious APK or remote-access tool (AnyDesk/TeamViewer/QuickSupport), then reboot.',
+        'Cut Wi-Fi and mobile data immediately so attackers lose screen control and SMS OTP access. Uninstall the APK or remote-access tool (AnyDesk/TeamViewer), then restart.',
       timeframeLabel: 'Right now (0–5 min)',
     });
   }
@@ -104,186 +98,155 @@ function buildDeterministicRecoveryFallback(
     steps.push({
       id: 'rec-passwords',
       priority: 'first_hour',
-      title: 'Change compromised passwords & revoke active sessions',
+      title: 'Change compromised passwords and sign out of all sessions',
       detail:
-        'Using a DIFFERENT clean device, change the password on the affected account and any other site where you reused it. Sign out of all active sessions and enable app-based 2FA.',
+        'From a different clean device, update passwords on the affected account and any site sharing that password, then enable app-based 2FA.',
       timeframeLabel: 'Within 30 minutes',
     });
   }
 
   if (incidents.includes('clicked_link')) {
     steps.push({
-      id: 'rec-clear-browser',
+      id: 'rec-browser',
       priority: 'first_hour',
-      title: 'Close the page, clear browser data, and check downloads',
+      title: 'Close the page, clear site data, and check recent downloads',
       detail:
-        'Simply clicking a link without entering details or installing a file rarely compromises a modern updated phone. Close the tab, clear site data, and verify nothing was downloaded.',
+        'Opening a link alone rarely compromises an updated device. Close the tab, clear browser site data, and confirm no file was downloaded.',
       timeframeLabel: 'Within 15 minutes',
     });
   }
 
   if (incidents.includes('shared_documents')) {
     steps.push({
-      id: 'rec-id-protect',
+      id: 'rec-id',
       priority: 'first_hour',
-      title: 'Lock biometric/identity usage and monitor credit reports',
+      title: 'Lock biometric/ID usage and watch credit alerts',
       detail:
         country === 'IN'
-          ? 'Lock your Aadhaar biometrics via the official mAadhaar app or myaadhaar.uidai.gov.in and monitor your CIBIL/credit inquiry alerts.'
-          : 'Place a fraud alert or credit freeze with major credit bureaus and monitor for unauthorized account openings.',
+          ? 'Lock Aadhaar biometrics via mAadhaar or myaadhaar.uidai.gov.in and monitor CIBIL inquiries.'
+          : 'Place a free fraud alert or credit freeze with major credit bureaus.',
       timeframeLabel: 'Within 1 hour',
     });
   }
 
   steps.push({
-    id: 'rec-official-report',
+    id: 'rec-report',
     priority: 'evidence_report',
-    title: `Submit an official complaint at ${bundle.portalName}`,
-    detail: `Attach transaction UTR/reference IDs, phone numbers, URLs, and full screenshots at ${bundle.portalUrl}. Keep the complaint acknowledgment number for your bank.`,
+    title: `File an official report at ${bundle.portalName}`,
+    detail: `Attach UTR/transaction IDs, sender handles, URLs, and full screenshots at ${bundle.portalUrl}. Keep your acknowledgment number for your bank.`,
     timeframeLabel: 'Within 1–2 hours',
   });
 
   return {
     urgencyLevel: isCritical ? 'critical' : incidents.includes('entered_password') ? 'high' : 'moderate',
     headline: isCritical
-      ? 'Act immediately — fast action in the first 30 minutes greatly improves fund and account recovery.'
-      : 'Stay calm and follow these prioritized containment steps in order.',
+      ? 'Act right now — fast containment in the first 30 minutes maximizes recovery chances.'
+      : 'Stay calm and work through these containment steps in order.',
     reassurance:
-      'Scammers use sophisticated psychological pressure; this happens to millions of smart people every year. Focus on securing accounts step by step right now.',
+      'Scammers engineer panic to bypass judgment. Focus on securing your accounts one step at a time.',
     steps,
     evidenceChecklist: [
-      'Screenshots of the full chat, SMS, email headers, and sender phone number/ID',
-      'Transaction ID / UTR number, bank statement debit line, and exact timestamp',
-      'Exact scam URL, UPI handle, or beneficiary bank account number',
-      'Name of any app or file you were told to install',
+      'Full screenshots of chats, SMS, email headers, and sender IDs',
+      'Transaction UTR / reference ID, bank debit alert, and exact timestamp',
+      'Exact scam URL, UPI handle, or beneficiary account details',
+      'Name of any app or file you were instructed to install',
     ],
-    reportingInfo,
+    reportingInfo: getReportingInfo(country),
     mode: 'fallback',
     warningBanner,
   };
 }
 
+/** Emergency Recovery Wizard endpoint generating country-aware, time-prioritized containment plans. */
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  const startedAt = Date.now();
   applySecurityHeaders(res);
 
-  if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Method not allowed. Use POST.' });
-    return;
-  }
-
-  if (!checkRateLimit(req)) {
-    res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
-    return;
-  }
-
-  const body = (req.body ?? {}) as Record<string, unknown>;
-  const rawIncidents = Array.isArray(body.incidents) ? body.incidents : [];
-  const incidents = rawIncidents.filter(
-    (item): item is RecoveryIncidentType =>
-      typeof item === 'string' && VALID_INCIDENTS.has(item as RecoveryIncidentType)
-  );
-
-  if (incidents.length === 0) {
-    res.status(400).json({ error: 'Select at least one incident type to build your recovery plan.' });
-    return;
-  }
-
-  const country: CountryCode = VALID_COUNTRIES.has(body.country as CountryCode)
-    ? (body.country as CountryCode)
-    : 'IN';
-  const language: LanguageCode = VALID_LANGUAGES.has(body.language as LanguageCode)
-    ? (body.language as LanguageCode)
-    : 'en';
-  const timeframe = typeof body.timeframe === 'string' ? body.timeframe.slice(0, 40) : 'just_now';
-  const context = typeof body.context === 'string' ? body.context.trim().slice(0, 500) : '';
-
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    res.status(503).json({
-      error: 'Server is not configured yet',
-      code: 'MISSING_API_KEY',
-    });
-    return;
-  }
-
-  const bundle = COUNTRY_RESOURCES[country] ?? COUNTRY_RESOURCES.IN;
-  const reportingInfo = getReportingInfo(country);
-  const ai = createGeminiClient(apiKey);
-
-  const systemInstruction = `You are a calm, authoritative cyber-incident response specialist.
-Generate a time-prioritized, concrete emergency recovery checklist in ${languageName(language)} for a victim in ${bundle.countryName}.
-Always prioritize damage containment first (freezing cards/UPI, disconnecting compromised devices, calling ${bundle.primaryHotline}), then account hardening (passwords/2FA from a clean device), then evidence preservation and official reporting (${bundle.portalName} at ${bundle.portalUrl}).
-Be calm, empathetic, non-blaming, and super actionable. Return strict JSON matching the schema.`;
-
-  const prompt = `Selected incidents: ${incidents.join(', ')}
-Time elapsed: ${timeframe}
-User's country: ${bundle.countryName} (${country})
-Primary helpline: ${bundle.primaryHotline} (${bundle.hotlineLabel})
-Primary portal: ${bundle.portalName} (${bundle.portalUrl})
-Optional context from user: ${context || 'None provided'}
-
-Create 5 to 7 prioritized steps grouped across immediate, first_hour, and evidence_report, plus a 4-item evidenceChecklist.`;
-
   try {
-    const response = await withTimeout(
-      ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: prompt,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: RECOVERY_SCHEMA,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      }),
-      16_000,
-      'Emergency recovery plan'
-    );
+    assertHttpMethod(req, ['POST']);
+    assertRateLimit(req);
 
-    const parsed = JSON.parse(extractJsonString(response.text ?? '')) as Partial<RecoveryPlanResponse>;
-    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length === 0) {
-      throw new Error('Malformed recovery plan JSON');
+    const parsedBody = recoveryRequestSchema.safeParse(req.body ?? {});
+    if (!parsedBody.success) {
+      throw new ValidationError(
+        parsedBody.error.issues[0]?.message ?? 'Invalid recovery request payload.'
+      );
     }
 
-    const result: RecoveryPlanResponse = {
-      urgencyLevel:
-        parsed.urgencyLevel === 'critical' ||
-        parsed.urgencyLevel === 'high' ||
-        parsed.urgencyLevel === 'moderate'
-          ? parsed.urgencyLevel
-          : 'high',
-      headline: String(parsed.headline ?? 'Follow these prioritized recovery steps immediately.'),
-      reassurance: String(
-        parsed.reassurance ?? 'Stay calm—quick action right now helps protect your money and accounts.'
-      ),
-      steps: parsed.steps.slice(0, 8).map((s, idx) => ({
-        id: String(s.id || `step-${idx + 1}`),
-        priority:
-          s.priority === 'immediate' || s.priority === 'first_hour' || s.priority === 'evidence_report'
-            ? s.priority
-            : 'immediate',
-        title: String(s.title ?? 'Take protective action'),
-        detail: String(s.detail ?? ''),
-        timeframeLabel: String(s.timeframeLabel ?? 'As soon as possible'),
-      })),
-      evidenceChecklist: Array.isArray(parsed.evidenceChecklist)
-        ? parsed.evidenceChecklist.filter((e): e is string => typeof e === 'string').slice(0, 6)
-        : [],
-      reportingInfo,
-      mode: 'ai',
-    };
+    const apiKey = requireApiKey();
+    const { incidents, country, language, timeframe } = parsedBody.data;
+    const context = sanitizeUserText(parsedBody.data.context ?? '');
+    const bundle = COUNTRY_RESOURCES[country] ?? COUNTRY_RESOURCES.IN;
+    const ai = createGeminiClient(apiKey);
 
-    res.status(200).json(result);
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : 'AI service unavailable';
-    res
-      .status(200)
-      .json(
-        buildDeterministicRecoveryFallback(
-          incidents,
-          country,
-          `Live AI customization unavailable (${reason}). Showing verified standard emergency response steps.`
-        )
+    const systemInstruction = `You are a calm cyber-incident response specialist.
+Generate a time-prioritized emergency recovery checklist in ${languageName(language)} for a user in ${bundle.countryName}.
+Prioritize containment first (freezing cards/UPI, disconnecting compromised devices, calling ${bundle.primaryHotline}), then account hardening, then official reporting (${bundle.portalName} at ${bundle.portalUrl}).
+Be calm, non-blaming, and concrete. Return strict JSON matching the schema.`;
+
+    const prompt = `Selected incidents: ${incidents.join(', ')}
+Time elapsed: ${timeframe}
+Country: ${bundle.countryName} (${country})
+Primary helpline: ${bundle.primaryHotline} (${bundle.hotlineLabel})
+Primary portal: ${bundle.portalName} (${bundle.portalUrl})
+Optional context: ${context || 'None provided'}
+Create 5 to 7 prioritized steps across immediate, first_hour, and evidence_report, plus a 4-item evidenceChecklist.`;
+
+    try {
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: RECOVERY_SCHEMA,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        }),
+        SERVER_CONFIG.RECOVERY_TIMEOUT_MS,
+        'Emergency recovery plan'
       );
+
+      const parsed = aiRecoveryRawSchema.safeParse(
+        JSON.parse(extractJsonString(response.text ?? ''))
+      );
+      if (!parsed.success) throw new Error('Model recovery JSON failed validation');
+
+      const result: RecoveryPlanResponse = {
+        ...parsed.data,
+        reportingInfo: getReportingInfo(country),
+        mode: 'ai',
+      };
+
+      logApiEvent({
+        route: '/api/recovery',
+        event: 'complete',
+        status: 200,
+        mode: 'ai',
+        durationMs: Date.now() - startedAt,
+      });
+      res.status(200).json(result);
+    } catch (aiErr) {
+      const reason = aiErr instanceof Error ? aiErr.message : 'AI service unavailable';
+      logApiEvent({
+        route: '/api/recovery',
+        event: 'fallback',
+        status: 200,
+        mode: 'fallback',
+        durationMs: Date.now() - startedAt,
+      });
+      res
+        .status(200)
+        .json(
+          buildDeterministicFallback(
+            incidents,
+            country,
+            `Live AI customization unavailable (${reason}). Showing verified standard emergency steps.`
+          )
+        );
+    }
+  } catch (err) {
+    sendErrorResponse(res, '/api/recovery', err);
   }
 }

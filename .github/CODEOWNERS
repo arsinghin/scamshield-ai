@@ -1,0 +1,4 @@
+# Default repository code owners (replace with your GitHub username)
+* @YOUR_GITHUB_USERNAME
+/api/ @YOUR_GITHUB_USERNAME
+/.github/ @YOUR_GITHUB_USERNAME

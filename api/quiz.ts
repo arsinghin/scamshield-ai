@@ -1,21 +1,26 @@
 import { ThinkingLevel, Type, type Schema } from '@google/genai';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import type { LanguageCode, QuizQuestion, ScamType } from '../shared/types.ts';
+import { SERVER_CONFIG } from '../src/config/constants.ts';
+import { AppError, ValidationError } from '../src/lib/errors.ts';
+import { aiQuizRawSchema, quizRequestSchema } from '../src/lib/schemas.ts';
+import type { QuizChannel, QuizQuestion } from '../src/types/index.ts';
 import {
-  applySecurityHeaders,
-  checkRateLimit,
   createGeminiClient,
   extractJsonString,
   GEMINI_MODEL,
-  getApiKey,
   languageName,
+  requireApiKey,
   withTimeout,
 } from './_lib/gemini.ts';
+import {
+  applySecurityHeaders,
+  assertHttpMethod,
+  assertRateLimit,
+  logApiEvent,
+  sendErrorResponse,
+} from './_lib/server.ts';
 
-const VALID_LANGUAGES = new Set<LanguageCode>(['en', 'hi', 'te']);
-const VALID_DIFFICULTIES = new Set(['easy', 'medium', 'hard']);
-
-const CHANNELS: QuizQuestion['channel'][] = [
+const CHANNELS: readonly QuizChannel[] = [
   'SMS',
   'WhatsApp',
   'Email',
@@ -27,91 +32,57 @@ const CHANNELS: QuizQuestion['channel'][] = [
 const QUIZ_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
-    channel: {
-      type: Type.STRING,
-      enum: ['SMS', 'WhatsApp', 'Email', 'UPI / Payment', 'Job Message', 'Delivery Notice'],
-    },
-    sender: { type: Type.STRING, description: 'Realistic sender ID, phone mask, or email address.' },
-    subject: { type: Type.STRING, nullable: true, description: 'Optional email subject line.' },
-    message: { type: Type.STRING, description: 'Realistic message body (2-5 sentences).' },
+    channel: { type: Type.STRING, enum: [...CHANNELS] },
+    sender: { type: Type.STRING },
+    subject: { type: Type.STRING, nullable: true },
+    message: { type: Type.STRING },
     isScam: { type: Type.BOOLEAN },
     scamType: {
       type: Type.STRING,
       enum: [
-        'phishing',
-        'smishing',
-        'fake job offer',
-        'lottery/prize',
-        'investment/crypto',
-        'romance',
-        'tech support',
-        'KYC/bank impersonation',
-        'delivery/parcel',
-        'UPI/payment request',
-        'impersonation of authority',
-        'loan app',
-        'other',
-        'legitimate',
+        'phishing', 'smishing', 'fake job offer', 'lottery/prize', 'investment/crypto',
+        'romance', 'tech support', 'KYC/bank impersonation', 'delivery/parcel',
+        'UPI/payment request', 'impersonation of authority', 'loan app', 'other', 'legitimate',
       ],
     },
-    explanation: { type: Type.STRING, description: 'Clear 2-sentence explanation of why this is a scam or legitimate.' },
-    tells: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description: '3 to 4 concrete clues or verification signals from the message.',
-    },
-    tip: { type: Type.STRING, description: 'One memorable security rule to remember.' },
+    explanation: { type: Type.STRING },
+    tells: { type: Type.ARRAY, items: { type: Type.STRING } },
+    tip: { type: Type.STRING },
   },
   required: ['channel', 'sender', 'message', 'isScam', 'scamType', 'explanation', 'tells', 'tip'],
 };
 
+/** Generates a fresh Scam IQ training scenario validated against shared Zod schemas. */
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  const startedAt = Date.now();
   applySecurityHeaders(res);
 
-  if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Method not allowed. Use POST.' });
-    return;
-  }
+  try {
+    assertHttpMethod(req, ['POST']);
+    assertRateLimit(req);
 
-  if (!checkRateLimit(req)) {
-    res.status(429).json({ error: 'Too many requests. Please pause briefly.' });
-    return;
-  }
+    const parsedBody = quizRequestSchema.safeParse(req.body ?? {});
+    if (!parsedBody.success) {
+      throw new ValidationError(parsedBody.error.issues[0]?.message ?? 'Invalid quiz request.');
+    }
 
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    res.status(503).json({
-      error: 'Server is not configured yet',
-      code: 'MISSING_API_KEY',
-    });
-    return;
-  }
+    const apiKey = requireApiKey();
+    const { language, difficulty } = parsedBody.data;
+    const shouldBeScam = Math.random() < 0.55;
+    const suggestedChannel = CHANNELS[Math.floor(Math.random() * CHANNELS.length)] ?? 'SMS';
+    const ai = createGeminiClient(apiKey);
 
-  const body = (req.body ?? {}) as Record<string, unknown>;
-  const language: LanguageCode = VALID_LANGUAGES.has(body.language as LanguageCode)
-    ? (body.language as LanguageCode)
-    : 'en';
-  const difficulty = VALID_DIFFICULTIES.has(String(body.difficulty))
-    ? (body.difficulty as 'easy' | 'medium' | 'hard')
-    : 'medium';
-
-  const shouldBeScam = Math.random() < 0.55;
-  const suggestedChannel = CHANNELS[Math.floor(Math.random() * CHANNELS.length)];
-  const ai = createGeminiClient(apiKey);
-
-  const systemInstruction = `You design realistic digital-safety training scenarios for ScamShield AI's Scam IQ quiz.
+    const systemInstruction = `You design realistic digital-safety training scenarios for ScamShield AI.
 Write the message, sender context, explanation, tells, and tip in ${languageName(language)}.
 Keep enum fields ("channel", "scamType") in their exact English schema values.
-Never include real personal data or live malicious URLs—use clearly synthetic domains like "hdfc-kyc-fast.xyz" or official-looking safe domains like "hdfcbank.com" (when legitimate).
-Make legitimate examples genuinely realistic (e.g., official bank alert saying "never share OTP, login directly via app", genuine courier delivery notification with no link/fee, legitimate calendar/receipt notification) so the user truly learns to distinguish safe vs scam!`;
+Never use real personal data or live malicious links—use synthetic domains like "hdfc-kyc-fast.xyz" or official domains like "hdfcbank.com" when legitimate.`;
 
-  const prompt = `Generate ONE fresh, realistic ${difficulty}-difficulty training scenario.
+    const prompt = `Generate ONE fresh ${difficulty}-difficulty training scenario.
 Target verdict: ${shouldBeScam ? 'SCAM (isScam: true)' : 'LEGITIMATE (isScam: false, scamType: "legitimate")'}
 Preferred channel: ${suggestedChannel}
-Random seed: ${Date.now()}-${Math.floor(Math.random() * 10000)}
-Ensure the clues ("tells") directly reference exact details inside the message.`;
+Seed: ${Date.now()}-${Math.floor(Math.random() * 10_000)}
+Ensure tells cite exact clues inside the message.`;
 
-  try {
     const response = await withTimeout(
       ai.models.generateContent({
         model: GEMINI_MODEL,
@@ -123,36 +94,37 @@ Ensure the clues ("tells") directly reference exact details inside the message.`
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       }),
-      15_000,
+      SERVER_CONFIG.QUIZ_TIMEOUT_MS,
       'Quiz generation'
     );
 
-    const parsed = JSON.parse(extractJsonString(response.text ?? '')) as Partial<QuizQuestion>;
-    if (!parsed || typeof parsed.message !== 'string' || typeof parsed.isScam !== 'boolean') {
-      throw new Error('Malformed quiz JSON');
+    const parsed = aiQuizRawSchema.safeParse(JSON.parse(extractJsonString(response.text ?? '')));
+    if (!parsed.success) {
+      throw new AppError('UPSTREAM_INVALID', 'Could not generate a valid training scenario.', 502);
     }
 
     const question: QuizQuestion = {
       id: `quiz_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      channel: CHANNELS.includes(parsed.channel as QuizQuestion['channel'])
-        ? (parsed.channel as QuizQuestion['channel'])
-        : suggestedChannel,
-      sender: String(parsed.sender ?? 'Unknown Sender').slice(0, 120),
-      subject: typeof parsed.subject === 'string' && parsed.subject.trim() ? parsed.subject.slice(0, 140) : undefined,
-      message: parsed.message.slice(0, 900),
-      isScam: parsed.isScam,
-      scamType: (parsed.scamType as ScamType | 'legitimate') ?? (parsed.isScam ? 'phishing' : 'legitimate'),
       difficulty,
-      explanation: String(parsed.explanation ?? '').slice(0, 500),
-      tells: Array.isArray(parsed.tells)
-        ? parsed.tells.filter((t): t is string => typeof t === 'string').slice(0, 5)
-        : [],
-      tip: String(parsed.tip ?? 'Always verify through official apps rather than message links.').slice(0, 240),
+      channel: parsed.data.channel,
+      sender: parsed.data.sender,
+      subject: parsed.data.subject ?? undefined,
+      message: parsed.data.message,
+      isScam: parsed.data.isScam,
+      scamType: parsed.data.scamType,
+      explanation: parsed.data.explanation,
+      tells: parsed.data.tells,
+      tip: parsed.data.tip,
     };
 
+    logApiEvent({
+      route: '/api/quiz',
+      event: 'complete',
+      status: 200,
+      durationMs: Date.now() - startedAt,
+    });
     res.status(200).json(question);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to generate training question right now.';
-    res.status(502).json({ error: message });
+    sendErrorResponse(res, '/api/quiz', err);
   }
 }

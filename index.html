@@ -6,7 +6,7 @@
     <title>ScamShield AI — Detect, Explain &amp; Prevent Digital Scams</title>
     <meta
       name="description"
-      content="Hybrid heuristic and AI scam detector for SMS, WhatsApp, URLs, screenshots, and email headers. Understand red flags in 5 seconds, protect family members, and recover fast."
+      content="Hybrid heuristic and Gemini AI scam detector for SMS, WhatsApp, URLs, screenshots, and email headers. Understand red flags fast, protect family members, and recover safely."
     />
     <meta property="og:title" content="ScamShield AI — Detect, Explain &amp; Prevent Digital Scams" />
     <meta
@@ -15,21 +15,34 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="ScamShield AI — Detect, Explain &amp; Prevent Digital Scams" />
-    <meta
-      name="twitter:description"
-      content="Hybrid heuristic and AI scam detector with explainable red flags, Privacy Shield, Family Mode, and Emergency Recovery."
-    />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#1e3a5f" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var raw = window.localStorage.getItem('scamshield_theme_v1');
+          var saved = raw ? JSON.parse(raw) : 'system';
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = saved === 'dark' || (saved !== 'light' && prefersDark) ? 'dark' : 'light';
+          if (resolved === 'dark') {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+          document.documentElement.style.colorScheme = resolved;
+        } catch (e) {
+          // Ignore storage restrictions
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-teal-500/20 selection:text-teal-900 dark:selection:text-teal-200">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

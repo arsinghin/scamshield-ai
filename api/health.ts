@@ -1,17 +1,18 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { applySecurityHeaders, getApiKey } from './_lib/gemini.ts';
+import { getApiKey } from './_lib/gemini.ts';
+import { applySecurityHeaders, assertHttpMethod, sendErrorResponse } from './_lib/server.ts';
 
+/** Health-check endpoint allowing deployment verification and footer status display. */
 export default function handler(req: VercelRequest, res: VercelResponse): void {
   applySecurityHeaders(res);
-
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.status(405).json({ error: 'Method not allowed. Use GET.' });
-    return;
+  try {
+    assertHttpMethod(req, ['GET', 'HEAD']);
+    res.status(200).json({
+      ok: true,
+      configured: Boolean(getApiKey()),
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    sendErrorResponse(res, '/api/health', err);
   }
-
-  res.status(200).json({
-    ok: true,
-    configured: Boolean(getApiKey()),
-    timestamp: new Date().toISOString(),
-  });
 }

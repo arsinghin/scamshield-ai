@@ -130,18 +130,30 @@ function createVercelApiDevPlugin(): Plugin {
           if (message === 'PAYLOAD_TOO_LARGE') {
             res.statusCode = 413;
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify({ error: 'Request payload exceeds 4 MB limit.' }));
+            res.end(
+              JSON.stringify({
+                error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request payload exceeds 4 MB limit.' },
+              })
+            );
             return;
           }
           if (message === 'INVALID_JSON') {
             res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify({ error: 'Invalid JSON request body.' }));
+            res.end(
+              JSON.stringify({
+                error: { code: 'INVALID_JSON', message: 'Invalid JSON request body.' },
+              })
+            );
             return;
           }
           res.statusCode = 500;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ error: 'Internal server error' }));
+          res.end(
+            JSON.stringify({
+              error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' },
+            })
+          );
         }
       });
     },
@@ -173,7 +185,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(import.meta.dirname, '.'),
+        '@': path.resolve(import.meta.dirname, 'src'),
       },
     },
     server: {

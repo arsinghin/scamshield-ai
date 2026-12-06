@@ -1,12 +1,10 @@
 import { GoogleGenAI } from '@google/genai';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { SERVER_CONFIG } from '../../src/config/constants.ts';
+import { ConfigurationError } from '../../src/lib/errors.ts';
 
-export const GEMINI_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_MODEL = SERVER_CONFIG.GEMINI_MODEL;
 
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX_REQUESTS = 30;
-const ipHits = new Map<string, number[]>();
-
+/** Reads GEMINI_API_KEY strictly from server environment variables, rejecting placeholder values. */
 export function getApiKey(): string | null {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key || key === 'your_key_here' || key === 'MY_GEMINI_API_KEY') {
@@ -15,6 +13,14 @@ export function getApiKey(): string | null {
   return key;
 }
 
+/** Returns the configured Gemini API key or throws a typed 503 ConfigurationError. */
+export function requireApiKey(): string {
+  const key = getApiKey();
+  if (!key) throw new ConfigurationError();
+  return key;
+}
+
+/** Instantiates the server-side GoogleGenAI client with required telemetry headers. */
 export function createGeminiClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
@@ -26,42 +32,7 @@ export function createGeminiClient(apiKey: string): GoogleGenAI {
   });
 }
 
-export function applySecurityHeaders(res: VercelResponse): void {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'no-store, max-age=0');
-  res.setHeader('Referrer-Policy', 'same-origin');
-}
-
-export function checkRateLimit(req: VercelRequest): boolean {
-  const forwarded = req.headers['x-forwarded-for'];
-  const rawIp =
-    typeof forwarded === 'string'
-      ? forwarded.split(',')[0]?.trim()
-      : Array.isArray(forwarded)
-        ? forwarded[0]
-        : req.socket?.remoteAddress;
-  const ip = rawIp || 'unknown';
-
-  const now = Date.now();
-  const timestamps = (ipHits.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
-  if (timestamps.length >= RATE_MAX_REQUESTS) {
-    ipHits.set(ip, timestamps);
-    return false;
-  }
-  timestamps.push(now);
-  ipHits.set(ip, timestamps);
-
-  // Prevent unbounded memory growth across long-lived instances
-  if (ipHits.size > 500) {
-    for (const [k, list] of ipHits.entries()) {
-      if (list.every((t) => now - t >= RATE_WINDOW_MS)) {
-        ipHits.delete(k);
-      }
-    }
-  }
-  return true;
-}
-
+/** Races an asynchronous operation against a strict timeout so Vercel functions never hang. */
 export async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
@@ -73,12 +44,11 @@ export async function withTimeout<T>(promise: Promise<T>, ms: number, label: str
   try {
     return await Promise.race([promise, timeoutPromise]);
   } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 
+/** Strips accidental Markdown code fences from structured JSON output before parsing. */
 export function extractJsonString(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed.startsWith('```')) {
@@ -90,6 +60,7 @@ export function extractJsonString(raw: string): string {
   return trimmed;
 }
 
+/** Maps language codes into explicit prompt instructions for Gemini responses. */
 export function languageName(code: string): string {
   if (code === 'hi') return 'Hindi (हिन्दी)';
   if (code === 'te') return 'Telugu (తెలుగు)';

@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Safe client-only localStorage state hook wrapped in try/catch and hydrated after mount.
+ * SSR-safe localStorage state hook wrapped in try/catch and hydrated after mount.
  */
-export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((prev: T) => T)) => void] {
+export function useLocalStorage<T>(
+  key: string,
+  initialValue: T
+): [T, (value: T | ((prev: T) => T)) => void] {
   const [state, setState] = useState<T>(initialValue);
   const [hydrated, setHydrated] = useState(false);
 
@@ -14,7 +17,7 @@ export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T 
         setState(JSON.parse(raw) as T);
       }
     } catch {
-      // Ignore storage errors (private mode, quota, corrupted JSON)
+      // Ignore storage access restrictions or corrupted JSON
     } finally {
       setHydrated(true);
     }
@@ -25,7 +28,7 @@ export function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T 
     try {
       window.localStorage.setItem(key, JSON.stringify(state));
     } catch {
-      // Ignore quota / private browsing errors
+      // Ignore storage quota or private-mode failures
     }
   }, [key, state, hydrated]);
 
