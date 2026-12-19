@@ -1,5 +1,5 @@
 import { ThinkingLevel, Type, type Schema } from '@google/genai';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { ApiRequest, ApiResponse } from './_lib/types.js';
 import { SERVER_CONFIG } from '../src/config/constants.js';
 import { COUNTRY_RESOURCES, getReportingInfo } from '../src/lib/countryResources.js';
 import { ValidationError } from '../src/lib/errors.js';
@@ -158,7 +158,7 @@ function buildDeterministicFallback(
 }
 
 /** Emergency Recovery Wizard endpoint generating country-aware, time-prioritized containment plans. */
-export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   const startedAt = Date.now();
   applySecurityHeaders(res);
 

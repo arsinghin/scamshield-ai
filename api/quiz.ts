@@ -1,5 +1,5 @@
 import { ThinkingLevel, Type, type Schema } from '@google/genai';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { ApiRequest, ApiResponse } from './_lib/types.js';
 import { SERVER_CONFIG } from '../src/config/constants.js';
 import { AppError, ValidationError } from '../src/lib/errors.js';
 import { aiQuizRawSchema, quizRequestSchema } from '../src/lib/schemas.js';
@@ -53,7 +53,7 @@ const QUIZ_SCHEMA: Schema = {
 };
 
 /** Generates a fresh Scam IQ training scenario validated against shared Zod schemas. */
-export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   const startedAt = Date.now();
   applySecurityHeaders(res);
 

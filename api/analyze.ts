@@ -1,5 +1,5 @@
 import { ThinkingLevel, Type, type Schema } from '@google/genai';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { ApiRequest, ApiResponse } from './_lib/types.js';
 import { LIMITS, SERVER_CONFIG } from '../src/config/constants.js';
 import { getReportingInfo } from '../src/lib/countryResources.js';
 import { ValidationError } from '../src/lib/errors.js';
@@ -141,7 +141,7 @@ async function runOptionalSearchGrounding(
 }
 
 /** Hybrid scam analysis endpoint: Zod input validation -> local heuristics -> Gemini JSON -> fused verdict. */
-export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   const startedAt = Date.now();
   applySecurityHeaders(res);
 

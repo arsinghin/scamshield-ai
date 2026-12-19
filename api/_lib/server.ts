@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { ApiRequest, ApiResponse } from './types.js';
 import { SERVER_CONFIG } from '../../src/config/constants.js';
 import { AppError, RateLimitError, toSafeApiError } from '../../src/lib/errors.js';
 
@@ -28,14 +28,14 @@ export function logApiEvent(payload: {
 }
 
 /** Applies hardened non-cacheable security headers to every JSON API response. */
-export function applySecurityHeaders(res: VercelResponse): void {
+export function applySecurityHeaders(res: ApiResponse): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 }
 
 /** Enforces a best-effort sliding-window per-IP rate limit and throws RateLimitError when exceeded. */
-export function assertRateLimit(req: VercelRequest): void {
+export function assertRateLimit(req: ApiRequest): void {
   const forwarded = req.headers['x-forwarded-for'];
   const rawIp =
     typeof forwarded === 'string'
@@ -66,14 +66,14 @@ export function assertRateLimit(req: VercelRequest): void {
 }
 
 /** Rejects disallowed HTTP methods with a consistent 405 JSON error payload. */
-export function assertHttpMethod(req: VercelRequest, allowed: readonly string[]): void {
+export function assertHttpMethod(req: ApiRequest, allowed: readonly string[]): void {
   if (!req.method || !allowed.includes(req.method)) {
     throw new AppError('METHOD_NOT_ALLOWED', `Method not allowed. Use ${allowed.join(' or ')}.`, 405);
   }
 }
 
 /** Sends a standardized `{ error: { code, message } }` JSON response without leaking stack traces. */
-export function sendErrorResponse(res: VercelResponse, route: string, err: unknown): void {
+export function sendErrorResponse(res: ApiResponse, route: string, err: unknown): void {
   const { status, body } = toSafeApiError(err);
   logApiEvent({ route, event: 'error', status, code: body.error.code });
   res.status(status).json(body);

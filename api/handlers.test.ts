@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { ApiRequest, ApiResponse } from './_lib/types.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractJsonString, languageName, withTimeout } from './_lib/gemini.ts';
 import { resetRateLimiter } from './_lib/server.ts';
@@ -38,7 +38,7 @@ function createMockReqRes(
     body?: unknown;
     ip?: string;
   } = {}
-): { req: VercelRequest; res: VercelResponse; state: MockResponseState } {
+): { req: ApiRequest; res: ApiResponse; state: MockResponseState } {
   const state: MockResponseState = {
     statusCode: 200,
     headers: {},
@@ -52,7 +52,7 @@ function createMockReqRes(
       'x-forwarded-for': options.ip ?? '203.0.113.10',
     },
     socket: { remoteAddress: options.ip ?? '203.0.113.10' },
-  } as unknown as VercelRequest;
+  } as unknown as ApiRequest;
 
   const res = {
     setHeader(key: string, value: string) {
@@ -67,7 +67,7 @@ function createMockReqRes(
       state.body = payload;
       return this;
     },
-  } as unknown as VercelResponse;
+  } as unknown as ApiResponse;
 
   return { req, res, state };
 }
