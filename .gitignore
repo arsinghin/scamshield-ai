@@ -9,3 +9,4 @@ coverage/
 .lighthouseci/
 .DS_Store
 *.log
+aistudio/
