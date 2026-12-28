@@ -34,28 +34,47 @@ export function applySecurityHeaders(res: ApiResponse): void {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 }
 
-/** Enforces a best-effort sliding-window per-IP rate limit and throws RateLimitError when exceeded. */
-export function assertRateLimit(req: ApiRequest): void {
-  const forwarded = req.headers['x-forwarded-for'];
-  const rawIp =
-    typeof forwarded === 'string'
-      ? forwarded.split(',')[0]?.trim()
-      : Array.isArray(forwarded)
-        ? forwarded[0]
-        : req.socket?.remoteAddress;
-  const ip = rawIp || 'unknown';
+const IPV4_REGEX = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+const IPV6_REGEX = /^[0-9a-fA-F:]{2,45}$/;
 
-  const now = Date.now();
-  const timestamps = (ipHits.get(ip) ?? []).filter(
-    (t) => now - t < SERVER_CONFIG.RATE_LIMIT_WINDOW_MS
-  );
-  if (timestamps.length >= SERVER_CONFIG.RATE_LIMIT_MAX_REQUESTS) {
-    ipHits.set(ip, timestamps);
-    throw new RateLimitError();
+function parseValidIp(candidate: string | undefined): string | null {
+  if (!candidate) return null;
+  const trimmed = candidate.trim().slice(0, 64);
+  if (!trimmed) return null;
+  if (IPV4_REGEX.test(trimmed)) {
+    return trimmed.split('.').every((octet) => Number(octet) <= 255) ? trimmed : null;
   }
-  timestamps.push(now);
-  ipHits.set(ip, timestamps);
+  if (IPV6_REGEX.test(trimmed) && trimmed.includes(':')) {
+    return trimmed.toLowerCase();
+  }
+  return null;
+}
 
+function getHeaderString(value: string | string[] | undefined): string | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value[value.length - 1];
+  return undefined;
+}
+
+function extractClientIp(req: ApiRequest): string {
+  // Prefer edge-injected headers over client-supplied leftmost X-Forwarded-For values.
+  const vercelIp = parseValidIp(getHeaderString(req.headers['x-vercel-forwarded-for'])?.split(',')[0]);
+  if (vercelIp) return vercelIp;
+
+  const realIp = parseValidIp(getHeaderString(req.headers['x-real-ip']));
+  if (realIp) return realIp;
+
+  const forwardedRaw = getHeaderString(req.headers['x-forwarded-for']);
+  if (forwardedRaw) {
+    const hops = forwardedRaw.split(',');
+    const rightmost = parseValidIp(hops[hops.length - 1]);
+    if (rightmost) return rightmost;
+  }
+
+  return parseValidIp(req.socket?.remoteAddress) ?? 'unknown';
+}
+
+function pruneRateLimitStore(now: number): void {
   if (ipHits.size > SERVER_CONFIG.RATE_LIMIT_PRUNE_THRESHOLD) {
     for (const [k, list] of ipHits.entries()) {
       if (list.every((t) => now - t >= SERVER_CONFIG.RATE_LIMIT_WINDOW_MS)) {
@@ -63,6 +82,33 @@ export function assertRateLimit(req: ApiRequest): void {
       }
     }
   }
+  while (ipHits.size >= SERVER_CONFIG.RATE_LIMIT_MAX_KEYS) {
+    const oldestKey = ipHits.keys().next().value;
+    if (oldestKey === undefined) break;
+    ipHits.delete(oldestKey);
+  }
+}
+
+/** Enforces a bounded sliding-window per-IP rate limit and throws RateLimitError when exceeded. */
+export function assertRateLimit(req: ApiRequest): void {
+  const ip = extractClientIp(req);
+  const now = Date.now();
+  const existing = ipHits.get(ip);
+  const timestamps = (existing ?? []).filter((t) => now - t < SERVER_CONFIG.RATE_LIMIT_WINDOW_MS);
+
+  if (timestamps.length >= SERVER_CONFIG.RATE_LIMIT_MAX_REQUESTS) {
+    ipHits.delete(ip);
+    ipHits.set(ip, timestamps);
+    throw new RateLimitError();
+  }
+
+  if (existing === undefined) {
+    pruneRateLimitStore(now);
+  } else {
+    ipHits.delete(ip);
+  }
+  timestamps.push(now);
+  ipHits.set(ip, timestamps);
 }
 
 /** Rejects disallowed HTTP methods with a consistent 405 JSON error payload. */

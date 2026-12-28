@@ -152,7 +152,16 @@ export function buildHeuristicsFallbackResult(params: {
   warningBanner: string;
 }): ScanAnalysisResult {
   const { id, inputType, language, country, analyzedTextSnippet, heuristics, warningBanner } = params;
-  const riskScore = clampScore(heuristics.score);
+  const safeFindings = Array.isArray(heuristics?.findings) ? heuristics.findings : [];
+  const rawScore = typeof heuristics?.score === 'number' ? heuristics.score : 0;
+  const safeScamType = heuristics?.suggestedScamType ?? 'other';
+  const safeEntity = heuristics?.impersonatedEntity ?? null;
+  const safeBanner =
+    typeof warningBanner === 'string' && warningBanner.trim().length > 0
+      ? warningBanner.slice(0, 400)
+      : 'AI deep analysis could not complete. Showing local heuristic findings only.';
+
+  const riskScore = clampScore(rawScore);
   const verdict = scoreToVerdict(riskScore);
 
   const headline =
@@ -165,8 +174,8 @@ export function buildHeuristicsFallbackResult(params: {
           : 'No obvious local red flags found (AI check unavailable).';
 
   const summary =
-    heuristics.findings.length > 0
-      ? `Local security rules flagged ${heuristics.findings.length} signal(s) commonly linked to ${heuristics.suggestedScamType}. Because AI review could not complete, treat this cautiously until confirmed via official channels.`
+    safeFindings.length > 0
+      ? `Local security rules flagged ${safeFindings.length} signal(s) commonly linked to ${safeScamType}. Because AI review could not complete, treat this cautiously until confirmed via official channels.`
       : 'Local link and keyword checks found no known red flags, though AI context analysis was unavailable. Double-check unexpected requests through an official app or phone number.';
 
   const simpleAction =
@@ -184,13 +193,13 @@ export function buildHeuristicsFallbackResult(params: {
     heuristicScore: riskScore,
     aiScore: null,
     verdict,
-    confidence: heuristics.findings.length >= 2 ? 'medium' : 'low',
-    scamType: heuristics.suggestedScamType,
+    confidence: safeFindings.length >= 2 ? 'medium' : 'low',
+    scamType: safeScamType,
     headline,
     summary,
     simpleSummary: summary,
     simpleAction,
-    redFlags: heuristics.findings.map((f) => ({
+    redFlags: safeFindings.slice(0, LIMITS.MAX_RED_FLAGS).map((f) => ({
       title: f.title,
       explanation: f.explanation,
       evidence: f.evidence,
@@ -198,7 +207,7 @@ export function buildHeuristicsFallbackResult(params: {
       source: 'heuristic',
     })),
     manipulationTactics: [],
-    impersonatedEntity: heuristics.impersonatedEntity,
+    impersonatedEntity: safeEntity,
     whatToDoNow:
       riskScore > SCORE_THRESHOLDS.SUSPICIOUS_MAX
         ? [
@@ -223,10 +232,18 @@ export function buildHeuristicsFallbackResult(params: {
     reportingInfo: getReportingInfo(country),
     saferAlternativeIfLegit:
       'Sign in directly via the official website or mobile app to see if any real notice exists.',
-    heuristicReport: heuristics,
+    heuristicReport: {
+      score: riskScore,
+      findings: safeFindings,
+      extractedUrls: Array.isArray(heuristics?.extractedUrls) ? heuristics.extractedUrls : [],
+      emailHeaderSummary: heuristics?.emailHeaderSummary,
+      suggestedScamType: safeScamType,
+      impersonatedEntity: safeEntity,
+      criticalTriggered: Boolean(heuristics?.criticalTriggered),
+    },
     groundingSources: [],
     analysisMode: 'heuristics_fallback',
-    warningBanner,
+    warningBanner: safeBanner,
     analyzedTextSnippet,
   };
 }

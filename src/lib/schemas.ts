@@ -84,8 +84,8 @@ export const emailHeaderSummarySchema = z.object({
 
 export const heuristicReportSchema = z.object({
   score: z.number().min(0).max(100),
-  findings: z.array(heuristicFindingSchema),
-  extractedUrls: z.array(z.string()),
+  findings: z.array(heuristicFindingSchema).max(50),
+  extractedUrls: z.array(z.string().max(2048)).max(LIMITS.MAX_EXTRACTED_URLS),
   emailHeaderSummary: emailHeaderSummarySchema.optional(),
   suggestedScamType: scamTypeSchema,
   impersonatedEntity: z.string().nullable(),
@@ -108,15 +108,17 @@ export const aiRawAnalysisSchema = z.object({
   summary: z.string().min(1).max(650),
   simpleSummary: z.string().min(1).max(450),
   simpleAction: z.string().min(1).max(280),
-  redFlags: z.array(
-    z.object({
-      title: z.string().min(1).max(160),
-      explanation: z.string().min(1).max(460),
-      evidence: z.string().max(260).default(''),
-      severity: severitySchema.default('medium'),
-    })
-  ),
-  manipulationTactics: z.array(manipulationTacticSchema).default([]),
+  redFlags: z
+    .array(
+      z.object({
+        title: z.string().min(1).max(160),
+        explanation: z.string().min(1).max(460),
+        evidence: z.string().max(260).default(''),
+        severity: severitySchema.default('medium'),
+      })
+    )
+    .max(LIMITS.MAX_RED_FLAGS),
+  manipulationTactics: z.array(manipulationTacticSchema).max(10).default([]),
   impersonatedEntity: z.string().max(120).nullable().optional().default(null),
   whatToDoNow: z.array(z.string().min(1)).max(10),
   whatNotToDo: z.array(z.string().min(1)).max(10).default([]),
@@ -205,7 +207,9 @@ export const recoveryTimeframeSchema = z.enum(['just_now', 'within_hour', 'today
 export const recoveryRequestSchema = z.object({
   incidents: z
     .array(recoveryIncidentTypeSchema)
-    .min(1, 'Select at least one incident type to build your recovery plan.'),
+    .min(1, 'Select at least one incident type to build your recovery plan.')
+    .max(LIMITS.MAX_RECOVERY_INCIDENTS)
+    .transform((items) => Array.from(new Set(items))),
   country: countryCodeSchema.default('IN'),
   language: languageCodeSchema.default('en'),
   timeframe: recoveryTimeframeSchema.default('just_now'),

@@ -59,3 +59,18 @@ export function languageName(code: string): string {
   if (code === 'te') return 'Telugu (తెలుగు)';
   return 'English';
 }
+
+/** Converts internal AI failures into generic, non-sensitive user-facing reason strings. */
+export function toSafeAiFallbackReason(err: unknown): string {
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    if (msg.includes('timed out')) return 'request timed out';
+    if (msg.includes('quota') || msg.includes('rate limit') || msg.includes('429')) {
+      return 'service temporarily busy';
+    }
+    if (msg.includes('json') || msg.includes('schema') || msg.includes('empty response')) {
+      return 'unexpected response format';
+    }
+  }
+  return 'AI service temporarily unavailable';
+}

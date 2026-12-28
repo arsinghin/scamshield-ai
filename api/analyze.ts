@@ -14,6 +14,7 @@ import {
   GEMINI_MODEL,
   languageName,
   requireApiKey,
+  toSafeAiFallbackReason,
   withTimeout,
 } from './_lib/gemini.js';
 import {
@@ -85,20 +86,35 @@ const ANALYSIS_RESPONSE_SCHEMA: Schema = {
   ],
 };
 
+function extractSafeGroundingHost(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+    if (!host || host.length > LIMITS.MAX_DOMAIN_CHARS) return null;
+    if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) || host.includes(':')) return null;
+    if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return null;
+    return host;
+  } catch {
+    return null;
+  }
+}
+
 async function runOptionalSearchGrounding(
   ai: ReturnType<typeof createGeminiClient>,
   urls: string[],
   impersonatedEntity: string | null,
   inputType: ScanInputType
 ): Promise<{ sources: GroundingSource[]; summary?: string }> {
-  const target = urls[0] ?? impersonatedEntity;
-  if (!target) return { sources: [] };
+  const safeHost = urls[0] ? extractSafeGroundingHost(urls[0]) : null;
+  const safeEntity = impersonatedEntity ? impersonatedEntity.slice(0, 80).replace(/["\r\n]/g, '') : null;
+  if (!safeHost && !safeEntity) return { sources: [] };
 
   try {
+    // Only send the hostname (never full URL paths, tokens, or query strings) to external search.
     const queryPrompt =
-      inputType === 'url' || urls.length > 0
-        ? `Check if this domain/URL is officially owned by the brand it references or linked to phishing: "${urls[0] ?? target}". Reply in 2 concise factual sentences.`
-        : `Verify the official customer support domain and scam advisories for "${impersonatedEntity ?? target}". Reply in 2 concise factual sentences.`;
+      (inputType === 'url' || urls.length > 0) && safeHost
+        ? `Check if the domain "${safeHost}" is officially owned by the brand it references or linked to phishing. Reply in 2 concise factual sentences.`
+        : `Verify the official customer support domain and scam advisories for "${safeEntity ?? safeHost}". Reply in 2 concise factual sentences.`;
 
     const response = await withTimeout(
       ai.models.generateContent({
@@ -277,7 +293,7 @@ Rules:
       });
       res.status(200).json(result);
     } catch (aiErr) {
-      const reason = aiErr instanceof Error ? aiErr.message : 'AI service temporarily unavailable';
+      const reason = toSafeAiFallbackReason(aiErr);
       const fallback = buildHeuristicsFallbackResult({
         id: scanId,
         inputType,

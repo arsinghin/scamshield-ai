@@ -17,6 +17,7 @@ import {
   GEMINI_MODEL,
   languageName,
   requireApiKey,
+  toSafeAiFallbackReason,
   withTimeout,
 } from './_lib/gemini.js';
 import {
@@ -228,7 +229,7 @@ Create 5 to 7 prioritized steps across immediate, first_hour, and evidence_repor
       });
       res.status(200).json(result);
     } catch (aiErr) {
-      const reason = aiErr instanceof Error ? aiErr.message : 'AI service unavailable';
+      const reason = toSafeAiFallbackReason(aiErr);
       logApiEvent({
         route: '/api/recovery',
         event: 'fallback',

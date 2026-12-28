@@ -115,16 +115,17 @@ export default function ScannerView() {
 
       try {
         const { analyzeContent } = await import('@/services/api.ts');
+        const isScreenshot = targetType === 'screenshot';
         const result = await analyzeContent({
           inputType: targetType,
           content: textToSend,
-          imageBase64: targetType === 'screenshot' ? screenshot?.base64 : undefined,
-          imageMimeType: targetType === 'screenshot' ? screenshot?.mimeType : undefined,
+          imageBase64: isScreenshot ? screenshot?.base64 : undefined,
+          imageMimeType: isScreenshot ? screenshot?.mimeType : undefined,
           language,
           country,
           useSearchGrounding,
         });
-        recordScanResult(result, rawText.trim());
+        recordScanResult(result, textToSend);
       } catch (err) {
         if (err instanceof ApiRequestError && err.code === 'MISSING_API_KEY') {
           setErrorState({ message: t.serverNotConfiguredTitle, isMissingKey: true });

@@ -198,16 +198,28 @@ function computeLevenshtein(a: string, b: string): number {
   const n = b.length;
   if (m === 0) return n;
   if (n === 0) return m;
-  const dp: number[][] = Array.from({ length: m + 1 }, () => Array<number>(n + 1).fill(0));
-  for (let i = 0; i <= m; i += 1) dp[i]![0] = i;
-  for (let j = 0; j <= n; j += 1) dp[0]![j] = j;
-  for (let i = 1; i <= m; i += 1) {
-    for (let j = 1; j <= n; j += 1) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i]![j] = Math.min(dp[i - 1]![j]! + 1, dp[i]![j - 1]! + 1, dp[i - 1]![j - 1]! + cost);
-    }
+  if (m > LIMITS.MAX_LEVENSHTEIN_LEN || n > LIMITS.MAX_LEVENSHTEIN_LEN) {
+    return LIMITS.MAX_LEVENSHTEIN_LEN;
   }
-  return dp[m]![n]!;
+  if (Math.abs(m - n) > 4) return Math.abs(m - n);
+
+  const shorter = m <= n ? a : b;
+  const longer = m <= n ? b : a;
+  let prev = Array.from({ length: shorter.length + 1 }, (_, i) => i);
+  let curr = new Array<number>(shorter.length + 1).fill(0);
+
+  for (let i = 1; i <= longer.length; i += 1) {
+    curr[0] = i;
+    const chL = longer[i - 1];
+    for (let j = 1; j <= shorter.length; j += 1) {
+      const cost = chL === shorter[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost);
+    }
+    const swap = prev;
+    prev = curr;
+    curr = swap;
+  }
+  return prev[shorter.length]!;
 }
 
 /** Extracts the registrable domain (eTLD+1), accounting for common two-level public suffixes like `.co.in`. */
@@ -586,7 +598,12 @@ export function analyzeText(text: string): TextHeuristicOutcome {
 
   const lower = text.toLowerCase();
   for (const brand of KNOWN_BRANDS) {
-    if (brand.aliases.some((alias) => new RegExp(`\\b${alias}\\b`, 'i').test(lower))) {
+    if (
+      brand.aliases.some((alias) => {
+        const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`\\b${escaped}\\b`, 'i').test(lower);
+      })
+    ) {
       impersonatedEntity = brand.name;
       break;
     }
@@ -596,14 +613,42 @@ export function analyzeText(text: string): TextHeuristicOutcome {
 }
 
 function parseHeaderField(raw: string, headerName: string): string | undefined {
-  const match = new RegExp(`^${headerName}:\\s*(.+)$`, 'im').exec(raw);
-  return match?.[1]?.trim();
+  const prefix = `${headerName.toLowerCase()}:`;
+  const lines = raw.split(/\r?\n/);
+  for (const line of lines) {
+    if (line.trim() === '') break;
+    if (line.toLowerCase().startsWith(prefix)) {
+      const value = line.slice(prefix.length).trim().slice(0, LIMITS.MAX_HEADER_LINE_CHARS);
+      return value || undefined;
+    }
+  }
+  return undefined;
+}
+
+function isValidEmailDomain(domain: string): boolean {
+  if (!domain || domain.length > LIMITS.MAX_DOMAIN_CHARS || domain.includes('..')) return false;
+  const labels = domain.split('.');
+  if (labels.length < 2) return false;
+  const tld = labels[labels.length - 1] ?? '';
+  if (!/^[a-z]{2,63}$/.test(tld)) return false;
+  return labels.every(
+    (label) => label.length >= 1 && label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+  );
 }
 
 function extractEmailDomain(headerValue?: string): string | null {
   if (!headerValue) return null;
-  const match = /[a-zA-Z0-9._%+-]+@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/.exec(headerValue);
-  return match?.[1]?.toLowerCase() ?? null;
+  const bounded = headerValue.slice(0, LIMITS.MAX_HEADER_LINE_CHARS);
+  const atIdx = bounded.lastIndexOf('@');
+  if (atIdx <= 0 || atIdx >= bounded.length - 1) return null;
+
+  const afterAt = bounded.slice(atIdx + 1);
+  let end = 0;
+  while (end < afterAt.length && /[a-zA-Z0-9.-]/.test(afterAt[end] ?? '')) {
+    end += 1;
+  }
+  const candidate = afterAt.slice(0, end).toLowerCase().replace(/\.+$/, '');
+  return isValidEmailDomain(candidate) ? candidate : null;
 }
 
 /** Deterministic email header forensics result. */

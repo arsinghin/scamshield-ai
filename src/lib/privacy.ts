@@ -50,7 +50,7 @@ export function redactSensitiveData(input: string): RedactionResult {
   const counts = new Map<RedactionItem['type'], number>();
   let text = input;
 
-  text = text.replace(/\b(?:\d[ -]*?){13,19}\b/g, (match) => {
+  text = text.replace(/\b\d(?:[ -]?\d){12,18}\b/g, (match) => {
     const digits = match.replace(/[^\d]/g, '');
     if (digits.length >= 13 && digits.length <= 19 && (passesLuhnCheck(digits) || digits.length === 16)) {
       incrementCount(counts, 'card');
@@ -75,7 +75,7 @@ export function redactSensitiveData(input: string): RedactionResult {
   });
 
   text = text.replace(
-    /(\b(?:otp|one[- ]time[- ]password|verification code|security code|pin|passcode|mpin)\b[^0-9\n]{0,18})(\b\d{4,8}\b)/gi,
+    /(\b(?:otp|one[- ]time[- ]password|verification code|security code|pin|passcode|mpin)\b(?:\s+is|\s*[:=-])?[^0-9]{0,20})(\b\d{4,8}\b)/gi,
     (_full, prefix: string) => {
       incrementCount(counts, 'otp');
       return `${prefix}[OTP-REDACTED]`;
@@ -83,8 +83,18 @@ export function redactSensitiveData(input: string): RedactionResult {
   );
 
   text = text.replace(
-    /\b([a-zA-Z0-9._%+-]{1,64})@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g,
-    (_full, _local: string, domain: string) => {
+    /\b([a-zA-Z0-9._%+-]{1,64})@([a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?)\b/g,
+    (full, _local: string, rawDomain: string) => {
+      const domain = rawDomain.toLowerCase();
+      if (domain.length > 253 || domain.includes('..')) return full;
+      const labels = domain.split('.');
+      if (labels.length < 2) return full;
+      const tld = labels[labels.length - 1] ?? '';
+      if (!/^[a-z]{2,63}$/.test(tld)) return full;
+      const allValid = labels.every(
+        (label) => label.length >= 1 && label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+      );
+      if (!allValid) return full;
       incrementCount(counts, 'email');
       return `[EMAIL-USER]@${domain}`;
     }
